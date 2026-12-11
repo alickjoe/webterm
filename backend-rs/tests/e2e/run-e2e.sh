@@ -95,7 +95,11 @@ start_backend() { # name image volume
 
 stop_backend() { docker stop -t 15 "$1" >/dev/null; docker rm "$1" >/dev/null; }
 
-new_volume() { local v="webterm-e2e-$1-$$"; VOLUMES+=("$v"); docker volume create "$v" >/dev/null; echo "$v"; }
+# Volume names are deterministic so cleanup can track them; `$(new_volume ..)`
+# runs in a subshell, where appending to VOLUMES would be lost.
+vol_name() { echo "webterm-e2e-$1-$$"; }
+new_volume() { docker volume create "$(vol_name "$1")" >/dev/null; vol_name "$1"; }
+VOLUMES+=("$(vol_name ts)" "$(vol_name rs)" "$(vol_name mig)")
 
 status=0
 
