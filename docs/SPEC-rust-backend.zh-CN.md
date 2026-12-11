@@ -3,7 +3,7 @@
 > [English](./SPEC-rust-backend.md) | 中文
 >
 > 分支：`feature/rust-backend`（基于 `main` @ `08e5e4c`）
-> 状态：**待评审**（评审通过后再开始实现）
+> 状态：**已实现**（已评审通过；经验证的差异见 §6.5）
 
 ## 1. 目标
 
@@ -65,7 +65,7 @@ backend-rs/
     ├── compat_crypto.rs     # Node 生成的密文/哈希/JWT 在 Rust 侧可验证
     ├── compat_leveldb.rs    # 打开 Node `level` 生成的数据库夹具
     ├── fixtures/            # 由 scripts/gen-fixtures.mjs 生成
-    └── e2e/                 # docker compose + openssh 测试容器 + 脚本
+    └── e2e/                 # 基于 openssh 容器的 TS/Rust 差分测试
 ```
 
 ## 5. 配置（环境变量，名称与默认值不变）
@@ -76,7 +76,7 @@ backend-rs/
 | `NODE_ENV` | `development` | 沿用此名；`production` 时日志级别 info + JSON 格式（`RUST_LOG` 可覆盖） |
 | `MASTER_SECRET` | `dev-master-secret-change-in-production-32chars!` | 凭据加密主密钥 |
 | `JWT_SECRET` | `dev-jwt-secret-change-in-production` | |
-| `JWT_EXPIRES_IN` | `24h` | 兼容 `ms` 格式：纯数字=秒，或 `Ns/Nm/Nh/Nd/Nw/Ny` |
+| `JWT_EXPIRES_IN` | `24h` | 兼容 `ms` 格式（与 Node jsonwebtoken 一致）：`Ns/Nm/Nh/Nd/Nw/Ny`，也支持 `2 days` 这类长写法。环境变量是字符串，所以纯数字表示**毫秒** |
 | `ROCKSDB_PATH` | `./data/rocksdb` | 名称保留（实际为 LevelDB 格式） |
 | `MAX_SESSIONS_PER_USER` | `5` | 仅计终端会话（与现状一致） |
 | `SESSION_TIMEOUT_MINUTES` | `30` | 终端会话空闲超时，每 60s 扫描 |
@@ -170,23 +170,37 @@ LevelDB 键空间（值均为 UTF-8 字符串）：
 
 ### 6.5 已知不可避免的差异
 
-- SSH/SFTP 底层错误信息文本（如 `test` 接口的 `message`、终端创建失败的 `error`）来自 russh，与 ssh2 措辞不同。
+- SSH/SFTP 错误信息：常见错误沿用 ssh2/Node 的措辞，例如 `All configured authentication methods failed`、`connect ECONNREFUSED <ip>:<port>`、`getaddrinfo ENOTFOUND <host>`、`Timed out while waiting for handshake`。SFTP 错误与 ssh2 一样，直接透传服务端返回的状态消息。较少见的底层错误来自 russh，措辞可能不同。
 - 文件列表的名称排序：Node 使用 ICU `localeCompare`，Rust 使用"不区分大小写 + Unicode 码点"近似；ASCII 名称结果一致。
-- 日志格式由 pino 变为 tracing。
+- 日志格式由 pino 变为 tracing（生产环境输出 JSON，可用 `RUST_LOG` 调整）。
+
+实现过程中还发现以下细微差异，均不影响前端：
+
+| 方面 | TS 后端 | Rust 后端 |
+|---|---|---|
+| 条件请求 | Express 自动加 `ETag`，可返回 `304` | 不加 `ETag`，不返回 `304`，始终 `200` |
+| 路由匹配 | 不区分大小写 | 区分大小写（前端统一使用小写） |
+| multipart 文件名编码 | multer 按 latin1 解码，非 ASCII 文件名会乱码 | 按 UTF-8 解码 |
+| 下载非 latin1 文件名 | 设置 `Content-Disposition` 时抛异常，返回 `500` | 附加 RFC 5987 `filename*=UTF-8''…` 参数 |
+| 对已关闭通道执行 `input` / `resize` | 写入错误只记日志 | 直接忽略，响应同样是 `{"success":true}` |
+| SFTP 单次请求超时 | 无（可能无限挂起） | 每个请求 120 秒 |
+
+差分 E2E 验证：142 条归一化后的请求/响应记录逐字节一致，包括状态码、响应头、zod 错误详情、SSE 事件和 SFTP 权限（新建文件与 ssh2 一样，以 `0666` 打开后再 fchmod）。
 
 ## 7. 部署
 
 - `docker-compose.yml`：`backend.build` 由 `./backend` 改为 `./backend-rs`；环境变量、数据卷、端口、健康检查（`wget .../api/health`）不变。
 - 回退：把 `build` 改回 `./backend` 后 `docker compose up -d --build backend` 即可，数据卷可共用。
 - 本地开发：`cd backend-rs && cargo run`（监听 3000，前端 Vite 代理无需改动）。
-- CI：新增 `.github/workflows/backend-rs.yml`，在 `backend-rs/**` 变更时执行 `cargo fmt --check`、`cargo clippy -D warnings`、`cargo test`。
+- CI：新增 `.github/workflows/backend-rs.yml`，在 `backend-rs/**` 或 `backend/**` 变更时执行 `cargo fmt --check`、`cargo clippy -D warnings`、`cargo test` 以及差分 E2E（`tests/e2e/run-e2e.sh`）。
+- 存在 TLS 解密网关的网络：`docker build --secret id=cacert,src=/etc/ssl/certs/ca-certificates.crt backend-rs`，让 cargo 能经代理拉取 crate。该 secret 是可选的。
 
 ## 8. 验证计划
 
 1. **单元测试**：加解密往返、HKDF 向量、`JWT_EXPIRES_IN` 解析、权限字符串格式化、历史去重裁剪、输入校验。
 2. **兼容性测试**：用 `scripts/gen-fixtures.mjs`（调用现有 Node 依赖）生成夹具：Node 加密的密文、bcrypt 哈希、JWT、`level` 写入的 LevelDB 目录；Rust 测试逐一验证可解密/可校验/可读取，并验证 Rust 写入后 Node 仍可读取。
-3. **端到端**：`tests/e2e/docker-compose.e2e.yml` 启动 Rust 后端 + `openssh-server` 测试容器，脚本覆盖全部接口：注册→登录→连接 CRUD→test→终端（SSE 收到 `connected`/`output`，发送 `echo` 命令并读回）→resize→SFTP（mkdir、上传、list、stat、读写内容、413/422、rename、下载校验内容、删除）→历史→关闭会话。
-4. **数据迁移演练**：先用 TS 后端创建用户与连接，停掉后切换到 Rust 后端，确认可登录并连通原连接。
+3. **端到端**（差分）：`tests/e2e/run-e2e.sh` 启动 `openssh-server` 测试容器，先后对 TS 后端和 Rust 后端执行同一个 `scenario.mjs`，要求两份归一化记录完全一致。场景覆盖全部接口：注册→登录→连接 CRUD→test→终端（SSE 收到 `connected`/`output`，发送 `echo` 命令并读回）→resize→SFTP（mkdir、上传、list、stat、读写内容、413/422、rename、下载校验内容、删除）→历史→关闭会话。
+4. **数据迁移演练**（已在 `run-e2e.sh` 中自动化）：在同一个数据卷上，TS 写入用户、连接和历史，Rust 负责校验，包括旧 JWT 以及用迁移过来的凭据做 SSH 测试。之后 Rust 再写入数据，由 TS 校验，以证明可以回退。
 5. **前端回归**：完整 compose 启动，在浏览器中走一遍登录、开终端、SFTP 浏览/编辑/上传下载。
 
 ## 9. 文档交付（中英文两版）
