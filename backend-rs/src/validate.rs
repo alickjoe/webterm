@@ -233,7 +233,20 @@ impl<'a> Validator<'a> {
                 None
             }
             other => {
-                self.invalid_type(key, &expected, other);
+                // ZodEnum builds this issue with a different key order.
+                let received = type_name(other);
+                let message = if other.is_none() {
+                    "Required".to_string()
+                } else {
+                    format!("Expected {expected}, received {received}")
+                };
+                self.issues.push(json!({
+                    "expected": expected,
+                    "received": received,
+                    "code": "invalid_type",
+                    "path": [key],
+                    "message": message,
+                }));
                 None
             }
         }

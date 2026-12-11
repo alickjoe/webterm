@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use chrono::{DateTime, Utc};
 use russh_sftp::client::SftpSession;
 use russh_sftp::client::error::Error as SftpError;
-use russh_sftp::protocol::{FileAttributes, FileType};
+use russh_sftp::protocol::{FileAttributes, FileType, OpenFlags};
 use serde::Serialize;
 use tokio::sync::mpsc;
 
@@ -61,6 +61,27 @@ fn file_type(attrs: &FileAttributes) -> &'static str {
         FileType::Symlink => "symlink",
         _ => "file",
     }
+}
+
+/// Open for writing (create + truncate) like ssh2's `createWriteStream`:
+/// mode 0666 on open, then an explicit fchmod so the server umask is bypassed.
+pub async fn create_file(
+    sftp: &SftpSession,
+    path: &str,
+) -> Result<russh_sftp::client::fs::File, SftpError> {
+    let attrs = || FileAttributes {
+        permissions: Some(0o666),
+        ..FileAttributes::empty()
+    };
+    let file = sftp
+        .open_with_flags_and_attributes(
+            path,
+            OpenFlags::CREATE | OpenFlags::TRUNCATE | OpenFlags::WRITE,
+            attrs(),
+        )
+        .await?;
+    file.set_metadata(attrs()).await?;
+    Ok(file)
 }
 
 pub fn format_permissions(mode: u32) -> String {

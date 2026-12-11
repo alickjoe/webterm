@@ -13,7 +13,7 @@ use tokio_util::io::ReaderStream;
 use crate::app::SharedState;
 use crate::error::{ApiError, ApiResult, json_response, ok};
 use crate::extract::{AuthUser, JsonBody, Query};
-use crate::services::sftp::{SftpSessionEntry, sftp_message};
+use crate::services::sftp::{SftpSessionEntry, create_file, sftp_message};
 use crate::services::ssh;
 use crate::util::basename;
 use crate::validate::{Check, Validator};
@@ -280,9 +280,7 @@ pub async fn upload(
             .seek(std::io::SeekFrom::Start(0))
             .await
             .map_err(|e| e.to_string())?;
-        let mut dst = s
-            .sftp
-            .create(remote.as_str())
+        let mut dst = create_file(&s.sftp, remote.as_str())
             .await
             .map_err(|e| sftp_message(&e))?;
         tokio::io::copy(&mut uploaded.file, &mut dst)
@@ -449,9 +447,7 @@ pub async fn write_content(
 
     s.touch();
     let result: Result<(), String> = async {
-        let mut f = s
-            .sftp
-            .create(path.as_str())
+        let mut f = create_file(&s.sftp, path.as_str())
             .await
             .map_err(|e| sftp_message(&e))?;
         f.write_all(content.as_bytes())
