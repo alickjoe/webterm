@@ -1,0 +1,10 @@
+{
+  "masterSecret": "fixture-master-secret",
+  "jwtSecret": "fixture-jwt-secret",
+  "userId": "0b9c2f3e-8a7d-4e21-9c3b-6f1d2e3a4b5c",
+  "password": "P@ssw0rd-中文",
+  "secretText": "ssh-secret-密码-🔑",
+  "ciphertext": "9Y+HG3eH6BQPhxTl:9LZd/B3Pnii+8W4kdHulUA==:b29atBBSVg2l0hqTQBffFs794uvW5g==",
+  "passwordHash": "$2b$12$TSCetbm34BTyP76LQoO9Y.BiBfV.k46/WWfAqvyzkme6b57VKtFqG",
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwYjljMmYzZS04YTdkLTRlMjEtOWMzYi02ZjFkMmUzYTRiNWMiLCJ1c2VybmFtZSI6ImFsaWNlIiwiaWF0IjoxNzk2OTczODM5LCJleHAiOjQ5NTI3MzM4Mzl9.UB_L7chp_uEXjvgW-dY8qcLRwNDiOYpv9cuDpKYjgNE"
+}

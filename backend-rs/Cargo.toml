@@ -1,0 +1,50 @@
+[package]
+name = "webterm-backend"
+version = "1.0.0"
+edition = "2024"
+description = "WebTerm backend (Rust rewrite): REST + SSE web SSH/SFTP gateway"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "webterm-backend"
+path = "src/main.rs"
+
+[dependencies]
+aes-gcm = "0.11.1"
+anyhow = "1.0.105"
+async-stream = "0.3.6"
+axum = { version = "0.8.9", features = ["multipart"] }
+base64 = "0.23.1"
+bcrypt = "0.19.3"
+bytes = "1.12.2"
+chrono = { version = "0.4.46", features = ["serde"] }
+futures-util = "0.3.34"
+hkdf = "0.13.0"
+jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
+rand = "0.10.5"
+regex = "1.13.2"
+russh = { version = "0.66.1", default-features = false, features = ["ring", "cipher-aes-cbc", "cipher-aes-ctr", "cipher-aes-gcm", "cipher-3des", "kex-dh", "kex-ecdh", "key-ecdsa", "key-rsa", "key-dsa", "key-encryption", "hash-sha1"] }
+russh-sftp = "4.0.0"
+rusty-leveldb = "4.0.2"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+serde_urlencoded = "0.7"
+sha2 = "0.11.3"
+tempfile = "3"
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["io"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.7.1", features = ["normalize-path", "trace"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
+uuid = { version = "1.29.3", features = ["v4"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

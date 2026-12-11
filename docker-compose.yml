@@ -20,7 +20,9 @@ services:
     entrypoint: ["/bin/sh", "-c", "rm -rf /output/* && cp -r /usr/share/nginx/html/* /output/ && echo 'Frontend files copied'"]
 
   backend:
-    build: ./backend
+    # Rust backend (drop-in replacement, reads the same data volume).
+    # The legacy Node.js backend can still be used with `build: ./backend`.
+    build: ./backend-rs
     environment:
       - NODE_ENV=production
       - PORT=3000
